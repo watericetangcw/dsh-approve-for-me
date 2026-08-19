@@ -1,69 +1,73 @@
+<div align="center">
+
 # dsh-approve-for-me
 
-DeepSeek Harness (DSH) web-profile bundle: **Approve For Me**, a codex-guardian-style automatic review of escalation/approval requests.
+**Approve For Me · DeepSeek Harness 提权请求自动审批插件**
 
-When a session runs in one of the two Approve For Me modes, every approval request (the `approval/request` waterfall — sandbox escalations, wider-permission retries, and other askers) is reviewed by a configured reviewer model **before** the human is asked:
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-web%20bundle-4f46e5.svg)](https://github.com/watericetangcw/dsh-approve-for-me)
 
-- **Approve For Me (Accept Only)** — the reviewer auto-approves low-risk requests; requests the reviewer would deny are still surfaced to you for a manual decision.
-- **Approve For Me (Accept & Refuse)** — the reviewer auto-approves low-risk requests and auto-rejects high-risk ones; no manual interaction.
+**[English](README.en.md) · 简体中文**
 
-Both modes run on the `workspace-write` sandbox with the `ask` approval policy. The reviewer only sees escalation asks; `ask_user_question` multiple-choice questions and plan-mode confirmations are not touched.
+<img src="docs/images/banner-approval.png" alt="审批通过示例：Approve For Me 已批准 pwsh · 风险 低" />
 
-## How it works
+</div>
 
-- The plugin bundle mounts **between** `@deepseek-ai/dsh-base` and `@deepseek-ai/dsh-web-app`, so its `approval/request` waterfall listener registers before the browser answerer (`dsh-host-apiproxy`) and can claim an ask first.
-- Mode detection: the session's durable `permission/preset` event (folded with `effectivePermissionPreset`).
-- Reviewer call: one `ctx.llm.stream()` call per ask — system prompt = codex policy template + tenant security policy + strict JSON output contract; user prompt = environment context + a budget-truncated transcript of the session + the exact approval request (tool, reason, planned action arguments).
-- Decision matrix:
+当 DSH 里的智能体因权限不足而请求提权（沙箱提权、更高权限重试等）时，弹窗不再直接打断你——配置好的 reviewer 模型会先审一遍：**低风险请求自动批准**，高风险请求按你选择的模式交还人工或自动拒绝。普通提问和方案确认完全不受影响。
 
-| Reviewer result | Accept Only | Accept & Refuse | Other modes |
-| --- | --- | --- | --- |
-| `allow` | auto-approve (`allowed-once`) | auto-approve (`allowed-once`) | — |
-| `deny` | manual (falls through to you) | auto-reject (`rejected`) | — |
-| failure / timeout / invalid output / unconfigured | manual | auto-reject (fail closed) | — |
-| request aborted | `cancelled` | `cancelled` | — |
 
-- Fail-closed throughout: the reviewer never *opens* permissions. Timeout is 90s by default; the reviewer runs with `temperature: 0`.
+### 🤖 两种审批模式
 
-## In-conversation UI
+| 模式 | 低风险 | 高风险 |
+| --- | --- | --- |
+| **Approve For Me (Accept Only)** | 自动批准 | 交给你人工审批 |
+| **Approve For Me (Accept & Refuse)** | 自动批准 | 自动拒绝，全程无需人工 |
 
-Every decision the reviewer makes is recorded as a durable, log-only
-`command/run` event named `approve-for-me-review` (a plugin-specific event
-type would be unknown to the harness build and would make persisted sessions
-refuse to reload, so the record rides a known log-only event instead; it
-never enters the model transcript). The client renders it in the chat flow,
-in the same row style as tool calls:
+## 🚀 快速安装
 
-- **Decision rows** — `<icon> Approve For Me · 已批准/已拒绝/未通过 … · 风险:<低/中/高/核心>`, expandable to the reviewer's rationale, risk level, user authorization, mode, and verdict. Green check = approved, red cross = rejected, amber warning = escalated.
-- **Accept Only warning panel** — when the reviewer denies (or the review fails) in Accept Only mode, the request still reaches you, but the approval prompt is taken over by a warning-styled panel: a red/amber strip with a warning icon and the risk badge ("Approve For Me 未通过该请求 · 风险评估 · 核心"), the original asker reason, the shell command when visible, the reviewer's rationale, and Reject / Allow-once buttons. Every other approval keeps the shipped prompt.
+### 一键安装
 
-## Settings
+一条命令即可安装或移除：
 
-The **Approve For Me** settings page (Settings → Approve For Me) picks the reviewer provider, model, and reasoning effort from the same model catalog the composer selector uses, persisted to the `approve-for-me` settings namespace (`settings.yaml`). The three pickers use the composer model selector's pill + dropdown-menu design (no native `<select>`). With no reviewer configured the two modes behave like Workspace Write (manual approval).
+**Windows（PowerShell）**
 
-## Package layout
+```powershell
+# 安装
+irm https://raw.githubusercontent.com/watericetangcw/dsh-approve-for-me/main/scripts/install.ps1 | iex
 
-```
-cordis.patch.yml   bundle patch: restates the permission preset table (adds the
-                   two modes) and inserts the dual-face row
-src/host.ts        host half: answerer listener + settings namespace + durable
-                   review records
-src/review/*       decision-record payload helpers (browser-safe, shared with
-                   the client) and the reviewer prompt/transcript/parse/call
-src/client.tsx     client half: settings page, chat decision rows, Accept Only
-                   warning panel, mode/settings icon enhancements
-lib/index.js       built host plugin
-lib/client.js      built client plugin (ModuleLoader factory wrapper)
+# 移除
+irm https://raw.githubusercontent.com/watericetangcw/dsh-approve-for-me/main/scripts/uninstall.ps1 | iex
 ```
 
-## Install into a web profile
+**Linux / macOS（bash）**
 
-1. Add the dependency and the bundle entry to `<DSH_HOME>/profiles/web/package.json`:
+```bash
+# 安装
+curl -fsSL https://raw.githubusercontent.com/watericetangcw/dsh-approve-for-me/main/scripts/install.sh | bash
+
+# 移除
+curl -fsSL https://raw.githubusercontent.com/watericetangcw/dsh-approve-for-me/main/scripts/uninstall.sh | bash
+```
+
+脚本会自动完成下面「手动安装」的全部步骤：
+
+1. 定位 `<DSH_HOME>/profiles/web/package.json`（未设置 `DSH_HOME` 时默认 `~/.dsh`）；
+2. 把 `dsh-approve-for-me` 加入 `dependencies`，并将 bundle 入口插入正确位置（`@deepseek-ai/dsh-base` 之后、`@deepseek-ai/dsh-web-app` 之前），修改前自动备份为 `package.json.afm.bak`；
+3. 在 `profiles/web` 下执行 `npm install`（检测到 `pnpm-lock.yaml` 时改用 `pnpm install`）；
+4. 完成后提示重启。
+
+安装完成后**重启 `dsh web`** 并刷新一次浏览器页面。脚本可重复执行，已安装时会自动跳过；也可以克隆仓库后在本地直接运行 `./scripts/install.sh`（Windows 为 `.\scripts\install.ps1`），此时使用本地源码、无需联网。想先审阅脚本？见 [scripts/install.sh](scripts/install.sh) 与 [scripts/install.ps1](scripts/install.ps1)。
+
+### 手动安装（备选）
+
+如果想自己动手，也可以按下面的步骤手动安装：
+
+1. 在 `<DSH_HOME>/profiles/web/package.json` 中加入依赖与 bundle 入口：
 
 ```json
 {
   "dependencies": {
-    "dsh-approve-for-me": "link:../path/to/dsh-approve-for-me"
+    "dsh-approve-for-me": "file:../path/to/dsh-approve-for-me"
   },
   "dsh": {
     "profile": {
@@ -77,35 +81,59 @@ lib/client.js      built client plugin (ModuleLoader factory wrapper)
 }
 ```
 
-**The bundle order matters**: `dsh-approve-for-me` must sit after `@deepseek-ai/dsh-base` and before `@deepseek-ai/dsh-web-app`, or the browser answerer would claim every ask first and the feature would silently do nothing.
+2. 在 `profiles/web` 目录下运行 `npm install`。
+3. **重启 `dsh web`** 并刷新一次浏览器页面。
 
-2. Run `npm install` (or `pnpm install`) inside `profiles/web`.
-3. **Restart the web profile.** Rows are composed at startup; the web profile's HMR is disabled.
+> ⚠️ **bundle 顺序很重要**：`dsh-approve-for-me` 必须位于 `@deepseek-ai/dsh-base` 之后、`@deepseek-ai/dsh-web-app` 之前，否则审批请求会被浏览器应答器先接管，插件会静默失效。
 
-Rollback: remove the dependency + bundle entry, install, restart.
+回滚：移除依赖与 bundle 入口，重新 `npm install` 并重启即可。
 
-## Development
+## 🚦 使用流程
 
-```sh
-npm install          # workspace dev dependencies
-npm run build        # esbuild → lib/index.js + lib/client.js
-npm test             # in-process node:test suite
-npm run typecheck
-```
+**① 配置 reviewer 模型**
 
-After rebuilding, `npm install` again inside the profile (for `file:`-installed copies) or just restart the profile (for `link:`-installed copies).
+打开 **设置 → Approve For Me**，选择模型提供方、模型与推理强度并保存（推理强度越高的模型评估越严谨，耗时也越长）：
 
-## Known limitations (v1)
+<img src="docs/images/plugin-settings.png" alt="Approve For Me 设置页：选择 reviewer 模型与推理强度" />
 
-- When the reviewer auto-rejects, the model-facing denial text is the product's built-in "the user rejected tool …" message (owned by `dsh-tools`). The authoritative decision is in the session audit events (`approval/asked` + `approval/decided`), the host log, and the in-chat `approve-for-me-review` rows.
-- The review rows ride the known `command/run` event vocabulary (see In-conversation UI). If the plugin is uninstalled, old rows render as generic command cards showing the raw JSON payload — harmless, and they disappear with the session history.
-- The preset table override restates the shipped table; if a `dsh-base` upgrade changes the base presets, this bundle's `cordis.patch.yml` must be kept in sync.
-- Reviewer calls are not serialized across concurrent asks (each ask is one independent call).
-- The reviewer is a single LLM call without its own tool use (codex's read-only investigation tools are not replicated).
-- High `reasoningEffort` reviewers (e.g. `max`) spend output tokens on thinking first. The reviewer runs with a 4096-token output budget so a complex verdict still fits after deep reasoning; a tighter cap produced empty completions ("model produced no visible output") on complex asks.
-- Icons for the two Approve For Me entries inside the permission mode *menus* and the settings *nav row* have no first-class slot channel (the glyph map lives in shipped `dsh-client-ui-conversation` code and `settings.section` has no icon option). The bundle injects them through a text-matched DOM enhancement (shield icon) plus a CSS rule for the composer's current-mode pill; both degrade silently to the product's own glyphs if the product DOM changes.
-- Dependencies: the client half resolves `@deepseek-ai/dsh-client-ui-primitives` and `@deepseek-ai/dsh-client-runtime/client` through the shell's module table (the same path the shipped UI packages use).
+**② 切换到 Approve For Me 模式**
 
-## Attribution
+在输入框旁的模式选择器中，从 Read Only / Workspace Write / Full Access 等常规模式切换到 **Approve For Me (Accept Only)** 或 **Approve For Me (Accept & Refuse)**：
 
-The reviewer policy text is adapted from OpenAI Codex's guardian implementation (`codex-rs/core/src/guardian/policy_template.md` and `policy.md`).
+<img src="docs/images/mode-selector.png" alt="模式选择器：Approve For Me 与 Read Only / Workspace Write / Full Access 并列" />
+
+**③ 正常对话，低风险自动放行**
+
+继续像平时一样对话。智能体请求提权时，低风险请求会被 reviewer 自动批准，聊天流中出现绿色的「已批准」决策行，全程不需要你点任何东西：
+
+<img src="docs/images/banner-approval.png" alt="审批通过示例：Approve For Me 已批准 pwsh · 风险 低" />
+
+**④ 高风险请求，按模式分流**
+
+- **Accept Only 模式**：高风险请求交回给你。审批弹窗变成醒目的警告面板，展示风险与评估理由，由你选择「拒绝」或「仍要允许一次」；聊天流中同步出现红色「未通过 · 已提交人工审批」决策行：
+
+<img src="docs/images/manual-review.png" alt="人工审批弹窗：高风险请求交回人工决定" />
+<img src="docs/images/banner-refusal.png" alt="未通过示例：Approve For Me 未通过 · 已提交人工审批 pwsh · 风险 高" />
+
+- **Accept & Refuse 模式**：高风险请求被自动拒绝，聊天流中出现红色「已拒绝」决策行，无需人工介入。
+
+> 💡 未配置 reviewer 模型时，两种 Approve For Me 模式会像 Workspace Write 一样走人工审批，不会卡住你的工作流。
+
+## 📖 模式对比
+
+| 情况 | Accept Only | Accept & Refuse |
+| --- | --- | --- |
+| reviewer 判定低风险 | 自动批准 | 自动批准 |
+| reviewer 判定高风险 | 提交人工审批（可拒绝或仍允许一次） | 自动拒绝 |
+| reviewer 超时 / 报错 / 输出不合法 | 提交人工审批 | 自动拒绝（fail closed） |
+| 未配置 reviewer | 人工审批 | 人工审批 |
+| 请求被中断 | 取消 | 取消 |
+
+## 🔗 链接
+
+- 仓库：[github.com/watericetangcw/dsh-approve-for-me](https://github.com/watericetangcw/dsh-approve-for-me)
+- English README：[README.en.md](README.en.md)
+
+## 📄 许可证
+
+[MIT](LICENSE) © 2026 WateRice
