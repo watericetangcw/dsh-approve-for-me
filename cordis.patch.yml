@@ -1,0 +1,48 @@
+# dsh-approve-for-me bundle patch — codex-style "Approve For Me" review.
+#
+# This bundle MUST sit between @deepseek-ai/dsh-base and
+# @deepseek-ai/dsh-web-app in the profile's dsh.profile.bundles list: the
+# reviewer answerer listens on the approval/request waterfall and has to be
+# registered before the browser answerer (dsh-host-apiproxy) so it can claim
+# an ask first. The row below injects nothing from the web layer, so it mounts
+# as soon as the base layer's llm/settings rows exist.
+
+# Patches replace the targeted row's whole config: restate the shipped preset
+# table, then append the two Approve For Me modes. Both run on the
+# workspace-write sandbox with the 'ask' approval policy — the reviewer
+# answerer reads the session's selected preset name and decides.
+- id: permission
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+      approve-for-me-accept:
+        sandbox: workspace-write
+        approval: ask
+        name: 'Approve For Me (Accept Only)'
+        description: 'The reviewer auto-approves low-risk escalation requests; high-risk requests still wait for your manual decision.'
+      approve-for-me-refuse:
+        sandbox: workspace-write
+        approval: ask
+        name: 'Approve For Me (Accept & Refuse)'
+        description: 'The reviewer auto-approves low-risk escalation requests and auto-rejects high-risk ones — no manual operation needed.'
+
+- insert:
+    # Dual-face row: the host half is the reviewer answerer plus the
+    # approve-for-me settings namespace; the client half (dsh.client manifest)
+    # renders the Approve For Me settings page.
+    - id: approve-for-me
+      name: 'dsh-approve-for-me'
+      config:
+        # Fail-closed bounds for one reviewer call (codex guardian parity).
+        timeoutMs: 90000
+        maxTranscriptBytes: 48000
+        maxEntryBytes: 4000
+        maxToolArgsBytes: 16000

@@ -1,0 +1,6 @@
+window.__ModuleLoader__.load({
+  id: "dsh-approve-for-me",
+  factory: (require) => {
+    var module = { exports: {} };
+    var exports = module.exports;
+    Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
